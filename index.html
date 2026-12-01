@@ -1,0 +1,1524 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="description" content="砚 Inkstone — 面向编码 Agent 的桌面工作台。对话、改代码、看 diff、一键提交，支持多家模型服务。" />
+<meta name="theme-color" content="#08080a" />
+<link rel="icon" href="./favicon.ico" sizes="any" />
+<link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+<link rel="icon" type="image/png" sizes="128x128" href="./favicon-128.png" />
+<link rel="apple-touch-icon" href="./favicon-180.png" />
+<title>砚 Inkstone · 编码 Agent 桌面工作台</title>
+<style>
+/* ========== tokens ========== */
+:root {
+  --bg: #0f1013;
+  --bg-elev: #15171b;
+  --bg-card: #15171b;
+  --bg-card-solid: #15171b;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --ink: #f4f4f5;
+  --ink-2: #c4c4cc;
+  --ink-3: #8b8b96;
+  --chrome: #d8d8de;
+  --accent: #8fe3a8;
+  --accent-2: #b4f0c6;
+  --accent-dim: rgba(143, 227, 168, 0.14);
+  --ok: #3dd68c;
+  --danger: #f07178;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --max: 1120px;
+  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  --shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+body {
+  margin: 0;
+  font-family: var(--font);
+  color: var(--ink);
+  background: var(--bg);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+::selection { background: rgba(143, 227, 168, 0.35); }
+
+/* ========== backdrop ========== */
+#metal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.92;
+}
+.vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 90% 70% at 50% 0%, transparent 0%, rgba(8,8,10,0.12) 55%, rgba(8,8,10,0.72) 100%),
+    linear-gradient(to bottom, rgba(15,16,19,0.12) 0%, rgba(15,16,19,0.18) 35%, rgba(15,16,19,0.62) 72%, rgba(15,16,19,0.94) 100%);
+}
+.grain {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+/* ========== layout ========== */
+.wrap {
+  position: relative;
+  z-index: 3;
+  width: min(100% - 40px, var(--max));
+  margin-inline: auto;
+}
+section { padding: 96px 0; }
+@media (max-width: 720px) { section { padding: 72px 0; } }
+
+/* ========== nav ========== */
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(8, 8, 10, 0.72);
+  border-bottom: 1px solid var(--line);
+}
+.nav-inner {
+  width: min(100% - 40px, var(--max));
+  margin-inline: auto;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
+}
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #0e0e12 url("./brand-64.png") center / 22px 22px no-repeat;
+  border: 1px solid var(--line);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.04);
+}
+.brand-sub {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+  letter-spacing: 0.04em;
+  margin-left: 2px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.nav-links {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+  align-items: center;
+}
+.nav-links a {
+  padding: 8px 12px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  border-radius: 8px;
+  transition: color .2s, background .2s;
+}
+.nav-links a:hover { color: var(--ink); background: rgba(255,255,255,0.05); }
+.nav-cta {
+  margin-left: 8px;
+  padding: 8px 16px !important;
+  background: var(--ink) !important;
+  color: #0a0a0c !important;
+  font-weight: 600 !important;
+  border-radius: 999px !important;
+}
+.nav-cta:hover { background: var(--accent-2) !important; color: #0a0a0c !important; }
+@media (max-width: 720px) {
+  .nav-links a:not(.nav-cta) { display: none; }
+}
+
+/* ========== hero ========== */
+.hero { padding: 100px 0 72px; text-align: center; }
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(18,18,22,0.6);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  margin-bottom: 28px;
+}
+.hero-badge i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 12px var(--ok);
+  animation: pulse 2.2s ease-in-out infinite;
+}
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.hero h1 {
+  margin: 0 0 18px;
+  font-size: clamp(40px, 7vw, 72px);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  font-weight: 800;
+}
+/* 原先是渐变文字（background-clip:text + color:transparent + sheen 流光动画）。
+   石墨风格不用渐变，改纯色 —— 注意 clip/transparent/animation 必须一起去掉：
+   只把 background 换成 none 会让 color:transparent 生效，标题直接隐形。 */
+.hero h1 .grad {
+  color: var(--ink);
+}
+.hero-lead {
+  margin: 0 auto 36px;
+  max-width: 640px;
+  font-size: clamp(15px, 2vw, 18px);
+  color: var(--ink-2);
+  line-height: 1.7;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 28px;
+  border-radius: 999px;
+  font-weight: 650;
+  font-size: 15px;
+  transition: transform .18s, box-shadow .18s, background .18s, border-color .18s;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.btn:active { transform: scale(0.98); }
+.btn-primary {
+  background: #f4f4f5;
+  color: #0a0a0c;
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,0.2) inset,
+    0 8px 32px rgba(143, 227, 168, 0.18),
+    0 2px 8px rgba(0,0,0,0.4);
+  position: relative;
+  overflow: hidden;
+}
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.5) 50%, transparent 60%);
+  transform: translateX(-100%);
+  transition: transform .6s ease;
+}
+.btn-primary:hover::after { transform: translateX(100%); }
+.btn-primary:hover {
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,0.3) inset,
+    0 12px 40px rgba(143, 227, 168, 0.32),
+    0 2px 8px rgba(0,0,0,0.4);
+}
+.btn-ghost {
+  border-color: var(--line-strong);
+  background: rgba(18,18,22,0.55);
+  color: var(--ink-2);
+}
+.btn-ghost:hover {
+  border-color: rgba(255,255,255,0.28);
+  color: var(--ink);
+  background: rgba(30,30,36,0.7);
+}
+.btn:disabled, .btn.is-disabled { opacity: 0.45; pointer-events: none; }
+.hero-meta {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+}
+.hero-meta strong { color: var(--accent-2); font-weight: 600; }
+
+/* ========== download ========== */
+#download { padding-top: 40px; }
+.section-head { text-align: center; margin-bottom: 48px; }
+.kicker {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+.section-head h2 {
+  margin: 0 0 12px;
+  font-size: clamp(28px, 4vw, 40px);
+  letter-spacing: -0.03em;
+  font-weight: 750;
+  line-height: 1.15;
+}
+.section-head p {
+  margin: 0 auto;
+  max-width: 520px;
+  color: var(--ink-3);
+  font-size: 15px;
+}
+.dl-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+@media (max-width: 1100px) { .dl-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 620px) { .dl-grid { grid-template-columns: 1fr; } }
+.dl-card {
+  position: relative;
+  padding: 28px 24px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--bg-card);
+  box-shadow: var(--shadow);
+  transition: border-color .25s, transform .25s, box-shadow .25s;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+}
+.dl-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: none;
+  pointer-events: none;
+}
+.dl-card.recommended {
+  border-color: rgba(143, 227, 168, 0.45);
+  box-shadow:
+    var(--shadow),
+    0 0 0 1px rgba(143, 227, 168, 0.15),
+    0 0 48px rgba(143, 227, 168, 0.08);
+}
+.dl-card:hover { transform: translateY(-2px); border-color: var(--line-strong); }
+.dl-card.recommended:hover { border-color: rgba(143, 227, 168, 0.65); }
+.dl-tag {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--accent-dim);
+  color: var(--accent-2);
+  border: 1px solid rgba(143, 227, 168, 0.35);
+}
+.dl-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--line);
+  color: var(--chrome);
+}
+.dl-icon svg { width: 22px; height: 22px; }
+.dl-card h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.dl-card .desc {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-3);
+  min-height: 40px;
+}
+.dl-meta {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.dl-meta .ver { color: var(--accent-2); }
+.dl-card .btn { width: 100%; margin-top: auto; }
+.dl-status {
+  margin-top: 28px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-3);
+  min-height: 22px;
+}
+.dl-status.err { color: var(--danger); }
+.dl-status.ok { color: var(--ok); }
+.linux-note {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.linux-note span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px dashed var(--line-strong);
+}
+
+/* ========== features ========== */
+.bento {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 12px;
+}
+.feat {
+  grid-column: span 4;
+  padding: 24px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--bg-card);
+  transition: border-color .2s, background .2s;
+}
+.feat:hover { border-color: var(--line-strong); background: rgba(24,24,30,0.8); }
+.feat.wide { grid-column: span 6; }
+/* 占满整行。给卡片数量凑不成整行时的最后一张用 ——
+   12 列里 .feat=4、.wide=6，7 张卡若排成 6+6 / 6+4 / 4+6 / 6，
+   后三行右侧会分别空出 2、2、6 列，看着像没加载完。
+   现在是 6+6 / 6+6 / 6+6 / 12，每行都填满。
+   两个窄断点里 .feat 已是 span 6 / span 12，本规则选择器更具体（0,2,0 > 0,1,0），
+   所以 full 在所有宽度下都保持整行。 */
+.feat.full { grid-column: span 12; }
+@media (max-width: 900px) {
+  .feat, .feat.wide { grid-column: span 6; }
+}
+@media (max-width: 560px) {
+  .feat, .feat.wide { grid-column: span 12; }
+}
+.feat-k {
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+.feat h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.feat p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-3);
+  line-height: 1.65;
+}
+.feat ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.feat li {
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  background: rgba(0,0,0,0.25);
+}
+
+/* ========== why ========== */
+.why-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px;
+  align-items: start;
+}
+@media (max-width: 800px) {
+  .why-grid { grid-template-columns: 1fr; gap: 32px; }
+}
+.why-list { display: flex; flex-direction: column; gap: 18px; }
+.why-item {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: rgba(14,14,17,0.6);
+}
+.why-num {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-2);
+  background: var(--accent-dim);
+  border: 1px solid rgba(143, 227, 168, 0.25);
+}
+.why-item h3 { margin: 0 0 4px; font-size: 15.5px; font-weight: 700; }
+.why-item p { margin: 0; font-size: 13.5px; color: var(--ink-3); line-height: 1.6; }
+.quote {
+  padding: 32px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background:
+    var(--bg-card);
+}
+.quote blockquote {
+  margin: 0 0 20px;
+  font-size: 20px;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  color: var(--ink);
+}
+.quote p { margin: 0; font-size: 13.5px; color: var(--ink-3); }
+
+/* ========== steps ========== */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  counter-reset: step;
+}
+@media (max-width: 960px) { .steps { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 600px) { .steps { grid-template-columns: 1fr; } }
+.step {
+  position: relative;
+  padding: 22px 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: rgba(14,14,17,0.65);
+  min-height: 160px;
+}
+.step::before {
+  counter-increment: step;
+  content: counter(step, decimal-leading-zero);
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 12px;
+  letter-spacing: 0.06em;
+}
+.step h3 { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
+.step p { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
+.tutorial-cta { margin-top: 36px; text-align: center; }
+.tutorial-cta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(18,18,22,0.6);
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  transition: color .2s, border-color .2s, background .2s;
+}
+.tutorial-cta a:hover {
+  color: var(--ink);
+  border-color: rgba(143, 227, 168, 0.5);
+  background: rgba(143, 227, 168, 0.08);
+}
+
+/* ========== releases ========== */
+.release-list { display: flex; flex-direction: column; gap: 12px; }
+.rel {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 18px;
+  padding: 22px 24px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--bg-card);
+}
+@media (max-width: 600px) {
+  .rel { grid-template-columns: 1fr; gap: 8px; }
+}
+.rel-ver {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-2);
+}
+.rel-ver small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+  letter-spacing: 0.04em;
+}
+.rel ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.rel li { margin: 4px 0; }
+.rel li strong { color: var(--ink); font-weight: 650; }
+
+/* ========== footer ========== */
+footer {
+  border-top: 1px solid var(--line);
+  padding: 40px 0 56px;
+  position: relative;
+  z-index: 3;
+}
+.foot-inner {
+  width: min(100% - 40px, var(--max));
+  margin-inline: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.foot-links { display: flex; gap: 16px; flex-wrap: wrap; }
+.foot-links a:hover { color: var(--ink-2); }
+
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity .7s cubic-bezier(.22,1,.36,1), transform .7s cubic-bezier(.22,1,.36,1);
+}
+.reveal.in { opacity: 1; transform: none; }
+
+/* ========== screenshots ========== */
+.shots {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  grid-template-rows: auto auto;
+  gap: 12px;
+}
+.shots-3 {
+  margin-top: 12px;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: auto;
+}
+@media (max-width: 900px) {
+  .shots-3 { grid-template-columns: 1fr; }
+}
+@media (max-width: 800px) {
+  .shots { grid-template-columns: 1fr; }
+}
+.shot {
+  position: relative;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: rgba(14,14,17,0.65);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  min-height: 220px;
+}
+.shot.hero-shot { grid-row: span 2; min-height: 420px; }
+@media (max-width: 800px) {
+  .shot.hero-shot { grid-row: auto; min-height: 240px; }
+}
+.shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+  background: #0a0a0e;
+  min-height: inherit;
+}
+.shot.hero-shot img {
+  object-fit: cover;
+  object-position: top left;
+  min-height: 420px;
+}
+@media (max-width: 800px) {
+  .shot.hero-shot img { min-height: 220px; }
+}
+.shot-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 24px;
+  color: var(--ink-3);
+  font-size: 13.5px;
+  background:
+    repeating-linear-gradient(
+      -12deg,
+      transparent,
+      transparent 12px,
+      rgba(255,255,255,0.015) 12px,
+      rgba(255,255,255,0.015) 24px
+    );
+  border: 1px dashed var(--line-strong);
+  border-radius: inherit;
+}
+.shot-fallback strong {
+  display: block;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+  font-weight: 650;
+}
+.shot-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 28px 18px 14px;
+  background: linear-gradient(to top, rgba(15,16,19,0.92), transparent);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  pointer-events: none;
+}
+.shot-cap span {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+</style>
+</head>
+<body>
+
+<canvas id="metal" aria-hidden="true"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark" aria-hidden="true"></span>
+      砚 Inkstone
+    </a>
+    <nav class="nav-links" aria-label="主导航">
+      <a href="#features">能力</a>
+      <a href="#why">缘起</a>
+      <a href="#start">上手</a>
+      <a href="#releases">更新</a>
+      <a class="nav-cta" href="#download">下载</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <section class="hero wrap">
+    <div class="hero-badge"><i aria-hidden="true"></i> 自动更新 · Windows / macOS / Linux</div>
+    <h1><span class="grad">Claude Code<br />装进桌面</span></h1>
+    <p class="hero-lead">
+      对话、改代码、看 diff、一键提交、接 MCP——
+      把日常研发里真正耗时间的步骤收成点一下就能完成的动作。
+      模型服务预置九家，选好粘贴 Key 就能用。少配环境，多交付。
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="#download">立即下载</a>
+      <a class="btn btn-ghost" href="#start">三分钟上手</a>
+    </div>
+    <p class="hero-meta">最新版本 <strong id="heroVersion">—</strong> · 清单实时同步</p>
+  </section>
+
+  <section id="download" class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">Download</div>
+      <h2>选择你的系统，一键安装</h2>
+      <p>下载地址实时读取发布清单 <code style="font-family:var(--mono);font-size:12px;color:var(--accent-2)">latest.json</code>，发包后自动更新，无需改页。</p>
+    </div>
+
+    <div class="dl-grid reveal" id="dlGrid">
+      <article class="dl-card" data-os="win" id="cardWin">
+        <span class="dl-tag" hidden>为你推荐</span>
+        <div class="dl-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zm8.2-1.2L21 3v8.5h-9.8V4.3zM3 12.5h7.5v7.1L3 18.5v-6zm8.2 0H21V21l-9.8-1.4v-7.1z"/></svg>
+        </div>
+        <h3>Windows</h3>
+        <p class="desc">NSIS 安装包 · x64。双击安装即可使用。</p>
+        <div class="dl-meta"><span class="ver" data-ver>—</span><span data-ext></span></div>
+        <a class="btn btn-primary" data-link href="#" target="_blank" rel="noopener">下载 Windows 版</a>
+      </article>
+
+      <article class="dl-card" data-os="mac-arm" id="cardMacArm">
+        <span class="dl-tag" hidden>为你推荐</span>
+        <div class="dl-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.7 12.7c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.9-3.5.9-.7 0-1.8-.8-3-.8-1.5 0-2.9.9-3.7 2.3-1.6 2.7-.4 6.8 1.1 9 .8 1.1 1.7 2.3 2.9 2.2 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.2.9-1.3 1.3-2.5 1.3-2.6-.1 0-2.5-1-2.5-3.5zM14.4 5.8c.6-.8 1.1-1.9.9-3-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.8-.9 2.9 1 .1 2-.5 2.6-1.3z"/></svg>
+        </div>
+        <h3>macOS · Apple 芯片</h3>
+        <p class="desc">arm64 安装包。M 系列 / Apple Silicon 首选。</p>
+        <div class="dl-meta"><span class="ver" data-ver>—</span><span data-ext></span></div>
+        <a class="btn btn-primary" data-link href="#" target="_blank" rel="noopener">下载 arm64 版</a>
+      </article>
+
+      <article class="dl-card" data-os="mac-intel" id="cardMacIntel">
+        <span class="dl-tag" hidden>为你推荐</span>
+        <div class="dl-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h16v2H4V5zm0 4h16v2H4V9zm0 4h10v2H4v-2zm0 4h7v2H4v-2z"/></svg>
+        </div>
+        <h3>macOS · Intel</h3>
+        <p class="desc">x64 安装包。Intel 芯片 Mac 使用。</p>
+        <div class="dl-meta"><span class="ver" data-ver>—</span><span data-ext></span></div>
+        <a class="btn btn-primary" data-link href="#" target="_blank" rel="noopener">下载 x64 版</a>
+      </article>
+
+      <article class="dl-card" data-os="linux" id="cardLinux">
+        <span class="dl-tag" hidden>为你推荐</span>
+        <div class="dl-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5v2h3v1H7v-1h3v-2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zm0 2v9h14v-9H5zm2 2 3 2.5-3 2.5v-1.8l.9-.7-.9-.7V8.5zm4.5 3.5H17v1h-5.5v-1z"/></svg>
+        </div>
+        <h3>Linux · Ubuntu</h3>
+        <p class="desc">deb 安装包 · amd64。支持 Ubuntu 22.04+。</p>
+        <div class="dl-meta"><span class="ver" data-ver>—</span><span data-ext></span></div>
+        <a class="btn btn-primary" data-link href="#" target="_blank" rel="noopener">下载 Linux 版</a>
+      </article>
+    </div>
+
+    <p class="dl-status" id="dlStatus" role="status" aria-live="polite">正在读取发布清单…</p>
+  </section>
+
+  <section id="features" class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">Capabilities</div>
+      <h2>不只是聊天窗口</h2>
+      <p>官方 Agent SDK 驱动，再叠一层桌面研发常用动作。</p>
+    </div>
+    <div class="bento">
+      <article class="feat wide reveal">
+        <div class="feat-k">Chat</div>
+        <h3>Claude Code 桌面对话</h3>
+        <p>流式输出、工具权限审批、多会话、置顶与全文搜索。AI 真正记住上一轮读过什么、跑过什么，长任务不再反复重来。</p>
+        <ul><li>Session 续接</li><li>编辑重发</li><li>斜杠命令补全</li><li>上下文用量</li></ul>
+      </article>
+      <article class="feat wide reveal">
+        <div class="feat-k">Models</div>
+        <h3>模型服务自己挑</h3>
+        <p>预置九家：Anthropic 官方、小米 MiMo、DeepSeek、Kimi、智谱、阿里云、腾讯云、火山方舟，以及任意兼容网关。选好粘贴 Key 就能用，每家的凭据分别记住、用系统加密接口存放，不落明文。</p>
+        <ul><li>九家预置</li><li>凭据加密存</li><li>清单实时拉取</li><li>连接三步自检</li></ul>
+      </article>
+      <article class="feat wide reveal">
+        <div class="feat-k">Code</div>
+        <h3>内置代码面板</h3>
+        <p>Monaco 编辑器 + 文件树 + Git 源代码管理。看 diff、切分支、写 commit message 一键 add/commit/push，不用再切终端。</p>
+        <ul><li>提交历史</li><li>分支切换</li><li>一键提交</li><li>布局记忆</li></ul>
+      </article>
+      <article class="feat wide reveal">
+        <div class="feat-k">Ship</div>
+        <h3>一键启动 dev 服务</h3>
+        <p>不用敲命令启动开发服务，端口与日志可见，起不来时直接看到原因。代码面板底部填 commit message 就能 add / commit / push。</p>
+        <ul><li>端口可见</li><li>日志实时</li><li>失败有原因</li></ul>
+      </article>
+      <article class="feat wide reveal">
+        <div class="feat-k">Integrations</div>
+        <h3>一键接入 MCP</h3>
+        <p>Chrome DevTools、Playwright 等浏览器 MCP，填最少的参数，装好并校验可用。也支持上传和删除自定义 Skills。</p>
+        <ul><li>浏览器 MCP</li><li>装完即校验</li><li>自定义 Skills</li></ul>
+      </article>
+      <article class="feat wide reveal">
+        <div class="feat-k">Desktop</div>
+        <h3>桌面控制与快捷唤起</h3>
+        <p>需要时让 AI 操作本机桌面；默认 <code style="font-family:var(--mono)">Alt+G</code> 全局热键，任何程序里一下把窗口叫到前台。</p>
+        <ul><li>截图识屏</li><li>键鼠操作</li><li>任务历史</li></ul>
+      </article>
+      <article class="feat full reveal">
+        <div class="feat-k">Care</div>
+        <h3>环境引导与自愈</h3>
+        <p>首次启动检测并引导安装 Node / Git / Claude CLI。一键体检、一键修复、一键重装；报错翻译成中文并给出对应按钮。进入应用会自动检查更新。</p>
+        <ul><li>体检</li><li>修复</li><li>重装</li><li>自更新</li></ul>
+      </article>
+    </div>
+  </section>
+
+  <section id="shots" class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">Product</div>
+      <h2>界面长这样</h2>
+      <p>真实使用截图：对话、代码、环境自检、上传与设置。</p>
+    </div>
+    <div class="shots reveal">
+      <figure class="shot hero-shot" data-src="./screenshots/main.jpg">
+        <div class="shot-fallback"><div><strong>主界面</strong>main.jpg</div></div>
+        <figcaption class="shot-cap">Claude Code 桌面对话<span>多会话、执行过程、真实 token 用量</span></figcaption>
+      </figure>
+      <figure class="shot" data-src="./screenshots/code.jpg">
+        <div class="shot-fallback"><div><strong>代码面板</strong>code.jpg</div></div>
+        <figcaption class="shot-cap">代码面板 · Git<span>改动列表、一键提交、提交历史</span></figcaption>
+      </figure>
+      <figure class="shot" data-src="./screenshots/install.jpg">
+        <div class="shot-fallback"><div><strong>环境检测</strong>install.jpg</div></div>
+        <figcaption class="shot-cap">环境安装引导<span>Node / Git / CLI 自动检测与安装</span></figcaption>
+      </figure>
+    </div>
+    <div class="shots shots-3 reveal">
+      <figure class="shot" data-src="./screenshots/welcome.jpg">
+        <div class="shot-fallback"><div><strong>欢迎引导</strong>welcome.jpg</div></div>
+        <figcaption class="shot-cap">首次启动引导<span>选模型服务、填凭据、发一句验证</span></figcaption>
+      </figure>
+      <figure class="shot" data-src="./screenshots/settings.jpg">
+        <div class="shot-fallback"><div><strong>设置</strong>settings.jpg</div></div>
+        <figcaption class="shot-cap">设置与集成<span>模型服务、默认模型、一键接入 MCP</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="why" class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">Why</div>
+      <h2>为什么要做这个</h2>
+      <p>CLI 很强，但对刚上手的人并不友好。我们把门槛降下来，而不是把能力砍掉。</p>
+    </div>
+    <div class="why-grid">
+      <div class="why-list reveal">
+        <div class="why-item">
+          <div class="why-num">01</div>
+          <div>
+            <h3>环境与权限散落各处</h3>
+            <p>Node、Git、CLI、API Key、MCP、路径授权——任何一步没配好，后面全是英文报错。引导和修复应该在桌面里完成。</p>
+          </div>
+        </div>
+        <div class="why-item">
+          <div class="why-num">02</div>
+          <div>
+            <h3>研发动作被拆碎在多个工具</h3>
+            <p>聊天、改代码、看 diff、提交、查报错，来回切换本身就在消耗注意力。希望「一轮对话 → 产物可交付」。</p>
+          </div>
+        </div>
+        <div class="why-item">
+          <div class="why-num">03</div>
+          <div>
+            <h3>过程需要被看见，而不是黑盒</h3>
+            <p>工具调用、权限审批、上传与发版进度都摊在界面上。耗时操作必须有步骤反馈，拿不准的外部状态宁可不显示。</p>
+          </div>
+        </div>
+      </div>
+      <aside class="quote reveal">
+        <blockquote>
+          「少一点黑盒，多一点步骤可见。<br />能点的，就不要让人敲三遍命令。」
+        </blockquote>
+        <p>产品原则：后台耗时操作必须有进度反馈；派生自外部状态的信息，拿不准就不展示，绝不给过期的旧值。</p>
+      </aside>
+    </div>
+  </section>
+
+  <section id="start" class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">Quick start</div>
+      <h2>三分钟上手</h2>
+      <p>从下载到第一轮对话，大概只有这五步。</p>
+    </div>
+    <div class="steps reveal">
+      <div class="step">
+        <h3>下载安装</h3>
+        <p>选择上方对应系统安装包，双击安装。支持自动检查更新，升级不用重新找链接。</p>
+      </div>
+      <div class="step">
+        <h3>首次启动自检</h3>
+        <p>应用会检测 Node / Git / Claude CLI，缺什么就引导装什么，全程有步骤日志。</p>
+      </div>
+      <div class="step">
+        <h3>配置模型服务</h3>
+        <p>从预置的九家里选一家（或填自己的兼容网关），粘贴 Key；点「测试连接」当场验证，不通会告诉你卡在哪一步。</p>
+      </div>
+      <div class="step">
+        <h3>选目录，开聊</h3>
+        <p>把项目文件夹拖进窗口或手动选择工作目录，新建会话即可让 AI 读代码、改代码。</p>
+      </div>
+      <div class="step">
+        <h3>接上常用能力</h3>
+        <p>按需一键接入浏览器 MCP（Chrome DevTools / Playwright）；需要时用 Alt+G 唤起窗口。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="releases" class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">What's new</div>
+      <h2>最近在改什么</h2>
+      <p>摘自发布说明。完整记录见应用内更新日志。</p>
+    </div>
+    <div class="release-list">
+      <!-- release-sync:start —— 以下卡片由 npm run release 自动写入（scripts/lib/websitePublish.mjs），
+           内容取自 docs/RELEASE-NOTES.md 的 ## 1.0.2。手工改动会在下次发布时被覆盖；
+           要改展示内容请改 RELEASE-NOTES，历史版本卡片（本标记之外）仍是手工维护。 -->
+      <article class="rel reveal">
+        <div class="rel-ver">1.0.2<small>当前版本</small></div>
+        <ul>
+          <li><strong>回复中也能发消息</strong>：排队、「立即发送」或「撤回」，不用等这一轮结束</li>
+          <li><strong>旁问（/btw）</strong>：基于当前对话顺便问一句，不进对话历史</li>
+          <li><strong>后台任务</strong>：dev 服务、下载这类任务答完继续跑，顶栏「任务」里看输出、停止</li>
+          <li><strong>AI 懂这个软件</strong>：问「这个软件怎么用」它照当前版本回答，还能放「带我去」按钮</li>
+        </ul>
+      </article>
+      <!-- release-sync:end -->
+      <!-- 这里原本手工挂着 1.1.62 / 1.1.55 / 1.1.37 三张历史卡。它们属于改名前的
+           Claude GUI，版本号都比现在的 1.0.1 大 —— 摆在「当前版本」下面只会让人以为
+           版本装反了。那些内容已经并入 docs/RELEASE-NOTES.md 的 1.0.1 首版清单。 -->
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="foot-inner">
+    <div>砚 Inkstone · 编码 Agent 桌面工作台 · 下载地址读发布清单 latest.json</div>
+    <div class="foot-links">
+      <a href="#download">下载</a>
+      <a href="#releases">更新说明</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+/* 下载卡的数据源。
+   本仓库部署在 GitHub Pages，和 latest.json 不在同一台主机，没有「上一级目录」。
+   安装包仍在 OSS，这里用清单的绝对地址。fetch 成功时以线上清单为准。 */
+const CONFIG = {
+  latestRelative: 'https://claude-gui.oss-cn-shanghai.aliyuncs.com/latest.json',
+};
+
+/* 发布时注入的清单快照。下面这一整块由 scripts/lib/websitePublish.mjs 在上传前重写，
+   内容就是本次发布刚写上去的那份 latest.json。仓库里它恒为 null。
+
+   为什么需要它：fetch 会因为很多与「清单存不存在」无关的原因失败 ——
+   页面被下载到本地用 file:// 打开（跨源，Origin 为 null）、bucket 没配 CORS、
+   离线、清单被移走。而这个页面唯一的功能就是给出下载地址，fetch 一失败三张卡全空、
+   按钮点下去只是跳 # 锚点，看起来像「点了没反应」。实测踩到过。
+
+   这不构成「两份版本真相」：快照是发布时从同一份 manifest 派生的，不是人手写的第二处
+   版本号。fetch 成功时一律用拉到的那份覆盖它（线上清单永远更权威，因为它可能已被
+   另一平台的发布更新过）。 */
+/* @manifest-snapshot:start */
+const BOOTSTRAP_MANIFEST = {
+  "schemaVersion": 3,
+  "majorMinor": "1.0",
+  "productName": "Inkstone",
+  "platforms": {
+    "win32": {
+      "version": "1.0.2",
+      "url": "https://claude-gui.oss-cn-shanghai.aliyuncs.com/win32/x64/Inkstone%20x64%201.0.2.exe",
+      "ext": "exe",
+      "arch": "x64",
+      "defaultArch": "x64",
+      "publishedAt": "2026-12-01T12:26:08.528Z",
+      "arches": {
+        "x64": {
+          "version": "1.0.2",
+          "url": "https://claude-gui.oss-cn-shanghai.aliyuncs.com/win32/x64/Inkstone%20x64%201.0.2.exe",
+          "ext": "exe",
+          "arch": "x64",
+          "publishedAt": "2026-12-01T12:26:08.528Z"
+        }
+      }
+    },
+    "darwin": {
+      "version": "1.0.2",
+      "url": "https://claude-gui.oss-cn-shanghai.aliyuncs.com/darwin/arm64/Inkstone%20arm64%201.0.2.pkg",
+      "ext": "pkg",
+      "arch": "arm64",
+      "defaultArch": "arm64",
+      "publishedAt": "2026-12-01T13:26:44.529Z",
+      "arches": {
+        "x64": {
+          "version": "1.0.2",
+          "url": "https://claude-gui.oss-cn-shanghai.aliyuncs.com/darwin/x64/Inkstone%20x64%201.0.2.pkg",
+          "ext": "pkg",
+          "arch": "x64",
+          "publishedAt": "2026-12-01T13:26:44.529Z"
+        },
+        "arm64": {
+          "version": "1.0.2",
+          "url": "https://claude-gui.oss-cn-shanghai.aliyuncs.com/darwin/arm64/Inkstone%20arm64%201.0.2.pkg",
+          "ext": "pkg",
+          "arch": "arm64",
+          "publishedAt": "2026-12-01T13:26:44.529Z"
+        }
+      }
+    }
+  },
+  "generatedAt": "2026-12-01T13:26:44.529Z"
+};
+/* @manifest-snapshot:end */
+
+/* ========== WebGL 熔融金属背景 ========== */
+(function moltenMetal() {
+  const canvas = document.getElementById('metal');
+  if (!canvas) return;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const gl = canvas.getContext('webgl', {
+    alpha: false, antialias: false, depth: false, stencil: false,
+    premultipliedAlpha: false, powerPreference: 'low-power',
+  });
+  if (!gl) {
+    canvas.style.background = 'radial-gradient(ellipse 80% 50% at 50% 20%, #1b1e24 0%, #0f1013 70%)';
+    return;
+  }
+
+  const vs = `
+    attribute vec2 a_pos;
+    void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
+  `;
+
+  const fs = `
+    precision highp float;
+    uniform vec2 u_res;
+    uniform float u_time;
+    uniform vec2 u_mouse;
+
+    float hash(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float a = hash(i);
+      float b = hash(i + vec2(1.0, 0.0));
+      float c = hash(i + vec2(0.0, 1.0));
+      float d = hash(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+      for (int i = 0; i < 5; i++) {
+        v += a * noise(p);
+        p = m * p;
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    float height(vec2 uv, float t) {
+      vec2 p = uv * 1.8;
+      p += u_mouse * 0.25 * exp(-length(uv - u_mouse * 0.5) * 1.2);
+      vec2 q = vec2(
+        fbm(p + vec2(0.0, t * 0.12)),
+        fbm(p + vec2(5.2, 1.3) - t * 0.09)
+      );
+      vec2 r = vec2(
+        fbm(p + 4.0 * q + vec2(1.7, 9.2) + t * 0.07),
+        fbm(p + 4.0 * q + vec2(8.3, 2.8) - t * 0.05)
+      );
+      return fbm(p + 3.5 * r);
+    }
+
+    void main() {
+      vec2 uv = (gl_FragCoord.xy / u_res) * 2.0 - 1.0;
+      uv.x *= u_res.x / u_res.y;
+
+      float t = u_time * 0.35;
+      float h = height(uv, t);
+
+      float e = 0.012;
+      float hx = height(uv + vec2(e, 0.0), t) - height(uv - vec2(e, 0.0), t);
+      float hy = height(uv + vec2(0.0, e), t) - height(uv - vec2(0.0, e), t);
+      vec3 n = normalize(vec3(-hx * 2.5, -hy * 2.5, 1.0));
+
+      vec3 lightDir = normalize(vec3(0.45, 0.65, 0.7));
+      vec3 viewDir = vec3(0.0, 0.0, 1.0);
+      vec3 halfDir = normalize(lightDir + viewDir);
+
+      float ndl = max(dot(n, lightDir), 0.0);
+      float ndh = max(dot(n, halfDir), 0.0);
+      float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
+
+      vec3 deep = vec3(0.05, 0.05, 0.06);
+      vec3 mid  = vec3(0.28, 0.29, 0.33);
+      vec3 hot  = vec3(0.62, 0.63, 0.68);
+      vec3 accent = vec3(0.56, 0.89, 0.66);
+
+      vec3 col = mix(deep, mid, smoothstep(0.22, 0.62, h));
+      col = mix(col, hot, smoothstep(0.5, 0.88, h) * ndl);
+      col += accent * pow(ndh, 22.0) * 1.05;
+      col += accent * 0.16 * fres;
+      col += vec3(1.0) * pow(ndh, 70.0) * 0.7;
+
+      float vg = smoothstep(-0.2, 1.2, uv.y);
+      col *= mix(0.72, 1.25, vg);
+
+      col.r *= 1.02;
+      col.b *= 0.98;
+      float dither = (hash(gl_FragCoord.xy + t) - 0.5) / 255.0;
+      col += dither;
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.warn(gl.getShaderInfoLog(s));
+      gl.deleteShader(s);
+      return null;
+    }
+    return s;
+  }
+
+  const vsh = compile(gl.VERTEX_SHADER, vs);
+  const fsh = compile(gl.FRAGMENT_SHADER, fs);
+  if (!vsh || !fsh) return;
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vsh);
+  gl.attachShader(prog, fsh);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const uRes = gl.getUniformLocation(prog, 'u_res');
+  const uTime = gl.getUniformLocation(prog, 'u_time');
+  const uMouse = gl.getUniformLocation(prog, 'u_mouse');
+
+  let mx = 0, my = 0, tmx = 0, tmy = 0;
+  window.addEventListener('pointermove', (e) => {
+    tmx = (e.clientX / window.innerWidth) * 2 - 1;
+    tmy = -((e.clientY / window.innerHeight) * 2 - 1);
+  }, { passive: true });
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const scale = 0.55 * dpr;
+    const w = Math.max(2, Math.floor(window.innerWidth * scale));
+    const h = Math.max(2, Math.floor(window.innerHeight * scale));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+  }
+  window.addEventListener('resize', resize, { passive: true });
+  resize();
+
+  let start = performance.now();
+  let frozen = false;
+
+  function drawOnce(t) {
+    gl.uniform2f(uRes, canvas.width, canvas.height);
+    gl.uniform1f(uTime, t);
+    gl.uniform2f(uMouse, mx, my);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  if (reduce) {
+    drawOnce(0);
+    window.addEventListener('resize', () => { resize(); drawOnce(0); }, { passive: true });
+    return;
+  }
+
+  function frame(now) {
+    if (frozen) return;
+    mx += (tmx - mx) * 0.04;
+    my += (tmy - my) * 0.04;
+    drawOnce((now - start) / 1000);
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      frozen = true;
+    } else if (frozen) {
+      frozen = false;
+      start = performance.now() - 1000;
+      requestAnimationFrame(frame);
+    }
+  });
+})();
+
+/* ========== 发布清单 → 下载卡 ========== */
+(function downloads() {
+  const statusEl = document.getElementById('dlStatus');
+  const heroVer = document.getElementById('heroVersion');
+  const cards = {
+    win: document.getElementById('cardWin'),
+    'mac-arm': document.getElementById('cardMacArm'),
+    'mac-intel': document.getElementById('cardMacIntel'),
+    linux: document.getElementById('cardLinux'),
+  };
+
+  function setStatus(msg, cls) {
+    statusEl.textContent = msg;
+    statusEl.className = 'dl-status' + (cls ? ' ' + cls : '');
+  }
+
+  function pickBucket(platforms, plat, arch) {
+    const p = platforms && platforms[plat];
+    if (!p || typeof p !== 'object') return null;
+    const arches = p.arches && typeof p.arches === 'object' ? p.arches : null;
+    let b = arches ? arches[arch] : null;
+    if (!b || !b.url) {
+      if (p.arch === arch || p.defaultArch === arch) b = p;
+    }
+    if (!b || !b.url) return null;
+    return {
+      url: String(b.url),
+      version: b.version ? String(b.version) : (p.version ? String(p.version) : ''),
+      ext: b.ext ? String(b.ext) : (p.ext ? String(p.ext) : ''),
+      arch,
+    };
+  }
+
+  function clearReco() {
+    Object.values(cards).forEach((c) => {
+      if (!c) return;
+      const tag = c.querySelector('.dl-tag');
+      if (tag) tag.hidden = true;
+      c.classList.remove('recommended');
+    });
+  }
+
+  function highlight(k) {
+    clearReco();
+    const c = cards[k];
+    if (!c) return;
+    c.classList.add('recommended');
+    const tag = c.querySelector('.dl-tag');
+    if (tag) tag.hidden = false;
+  }
+
+  function markRecommended() {
+    const ua = navigator.userAgent || '';
+    const plat = (navigator.userAgentData && navigator.userAgentData.platform) ||
+      navigator.platform || '';
+    const s = (ua + ' ' + plat).toLowerCase();
+
+    let key = null;
+    if (/win/.test(s)) key = 'win';
+    else if (/linux|ubuntu|x11/.test(s)) key = 'linux';
+    else if (/mac|iphone|ipad/.test(s)) {
+      key = 'mac-arm';
+      if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+        navigator.userAgentData
+          .getHighEntropyValues(['architecture'])
+          .then((uaData) => {
+            if (uaData && uaData.architecture) {
+              const arch = String(uaData.architecture).toLowerCase();
+              highlight(arch.includes('arm') || arch.includes('aarch') ? 'mac-arm' : 'mac-intel');
+            }
+          })
+          .catch(() => {});
+      }
+    }
+    if (key) highlight(key);
+  }
+
+  function applyBucket(osKey, bucket) {
+    const card = cards[osKey];
+    if (!card) return;
+    const ver = card.querySelector('[data-ver]');
+    const ext = card.querySelector('[data-ext]');
+    const link = card.querySelector('[data-link]');
+    if (!bucket) {
+      if (ver) ver.textContent = '暂未发布';
+      if (ext) ext.textContent = '';
+      if (link) {
+        link.classList.add('is-disabled');
+        link.setAttribute('aria-disabled', 'true');
+        link.href = '#download';
+        link.textContent = '暂未发布';
+      }
+      return;
+    }
+    if (ver) ver.textContent = 'v' + bucket.version;
+    if (ext) ext.textContent = bucket.ext ? '· .' + bucket.ext : '';
+    if (link) {
+      link.classList.remove('is-disabled');
+      link.removeAttribute('aria-disabled');
+      link.href = bucket.url;
+      link.textContent =
+        osKey === 'win' ? '下载 Windows 版' :
+        osKey === 'mac-arm' ? '下载 arm64 版' :
+        osKey === 'mac-intel' ? '下载 x64 版' : '下载 Linux 版';
+    }
+  }
+
+  async function loadJson(url) {
+    const res = await fetch(url, { cache: 'no-store', mode: 'cors' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+
+  async function init() {
+    markRecommended();
+
+    // 先用发布时注入的快照把卡片填上，再去拉线上清单。
+    // 顺序是刻意的：先渲染保证「无论网络怎样都有下载地址」，拉到更新的再覆盖一遍。
+    let manifest = BOOTSTRAP_MANIFEST && typeof BOOTSTRAP_MANIFEST === 'object'
+      ? BOOTSTRAP_MANIFEST
+      : null;
+    let usedSnapshot = Boolean(manifest);
+    if (manifest) render(manifest, { fromSnapshot: true });
+
+    let lastErr = null;
+    try {
+      const fresh = await loadJson(CONFIG.latestRelative);
+      if (fresh && typeof fresh === 'object') {
+        manifest = fresh;
+        usedSnapshot = false;
+      }
+    } catch (e) {
+      lastErr = e;
+    }
+
+    if (!manifest) {
+      setStatus(
+        '暂时读不到发布清单，也没有内置的下载地址。' +
+          (lastErr ? ' ' + lastErr.message : ''),
+        'err'
+      );
+      return;
+    }
+    render(manifest, { fromSnapshot: usedSnapshot, fetchError: lastErr });
+  }
+
+  function render(manifest, { fromSnapshot = false, fetchError = null } = {}) {
+    const platforms = manifest.platforms || {};
+    const win = pickBucket(platforms, 'win32', 'x64');
+    const macArm = pickBucket(platforms, 'darwin', 'arm64');
+    const macIntel = pickBucket(platforms, 'darwin', 'x64');
+    const linux = pickBucket(platforms, 'linux', 'x64');
+
+    applyBucket('win', win);
+    applyBucket('mac-arm', macArm);
+    applyBucket('mac-intel', macIntel);
+    applyBucket('linux', linux);
+
+    const versions = [win, macArm, macIntel, linux].map((b) => b && b.version).filter(Boolean);
+    const shown = versions[0] || '';
+    if (heroVer) heroVer.textContent = shown ? 'v' + shown.replace(/^v/, '') : '—';
+
+    const okCount = [win, macArm, macIntel, linux].filter(Boolean).length;
+    if (okCount === 0) {
+      setStatus('清单已加载，但还没有可用的下载地址。', 'err');
+      return;
+    }
+    const gen = manifest.generatedAt
+      ? new Date(manifest.generatedAt).toLocaleString('zh-CN')
+      : '';
+    if (fromSnapshot) {
+      // 如实说明这批地址来自页面内置的快照、不是刚拉到的清单 —— 说不定线上已经有更新版了。
+      // 但地址本身是真的、可下载，所以不当错误处理。
+      setStatus(
+        '已显示 ' + okCount + ' 个安装包（本页发布时内置的地址' +
+          (gen ? '，发布于 ' + gen : '') + '）。' +
+          (fetchError ? '读取线上清单失败：' + fetchError.message : ''),
+        'ok'
+      );
+      return;
+    }
+    setStatus(
+      '已从发布清单同步 ' + okCount + ' 个安装包' + (gen ? ' · 清单生成于 ' + gen : ''),
+      'ok'
+    );
+  }
+
+  init();
+})();
+
+/* ========== 产品截图：有文件就显示，没有就保留占位 ========== */
+(function screenshots() {
+  document.querySelectorAll('.shot[data-src]').forEach((el) => {
+    const src = el.getAttribute('data-src');
+    if (!src) return;
+    const img = new Image();
+    img.alt = el.querySelector('.shot-cap')?.childNodes[0]?.textContent?.trim() || '产品截图';
+    // 注意：不能在挂到 DOM 前设 loading=lazy，否则浏览器可能一直不加载，onload 永不触发
+    img.decoding = 'async';
+    img.onload = () => {
+      const fb = el.querySelector('.shot-fallback');
+      if (fb) fb.remove();
+      el.insertBefore(img, el.firstChild);
+      img.loading = 'lazy';
+    };
+    img.onerror = () => {};
+    img.src = src;
+  });
+})();
+
+/* ========== 滚动显现 ========== */
+(function reveal() {
+  const els = document.querySelectorAll('.reveal');
+  if (!('IntersectionObserver' in window)) {
+    els.forEach((el) => el.classList.add('in'));
+    return;
+  }
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.classList.add('in');
+          io.unobserve(e.target);
+        }
+      });
+    },
+    { rootMargin: '0px 0px -8% 0px', threshold: 0.08 }
+  );
+  els.forEach((el) => io.observe(el));
+})();
+</script>
+</body>
+</html>
